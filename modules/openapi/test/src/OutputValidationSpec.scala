@@ -20,7 +20,9 @@ import scala.jdk.CollectionConverters._
 import software.amazon.smithy.model.shapes.EnumShape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.traits.EnumTrait
+import software.amazon.smithy.model.traits.LengthTrait
 import org.typelevel.ci.CIString
+import TestUtils.OpenApiVersion.V3_1
 import smithytranslate.compiler.ToSmithyResult.Failure
 import smithytranslate.compiler.ToSmithyResult.Success
 import smithytranslate.compiler.ToSmithyCompilerOptions
@@ -226,7 +228,35 @@ final class OutputValidationSpec extends munit.FunSuite {
       case Success(errors, model) => assertEquals(errors, Nil); model
       case Failure(cause, _)      => fail("Expected valid output", cause)
     }
+  private def restriction31(schema: String) =
+    convert(spec(V3_1, schema), validateOutput = false) match {
+      case Success(List(ToSmithyError.Restriction(message)), _) => message
+      case other => fail(s"Expected one restriction, got $other")
+    }
   private def shape(name: String) = ShapeId.from(s"input#$name")
+
+  test("OpenAPI 3.1 converts map bounds and open objects") {
+    val model = validModel(
+      V3_1,
+      "M: {type: object, additionalProperties: {type: string}, minProperties: 1}",
+      "O: {properties: {a: {type: string}}, additionalProperties: true}"
+    )
+    assert(model.expectShape(shape("O")).isStructureShape)
+    val length = model.expectShape(shape("M")).expectTrait(classOf[LengthTrait])
+    assertEquals(length.getMin.get.longValue, 1L)
+  }
+
+  test("OpenAPI 3.1 reports objects it can't represent") {
+    val open =
+      restriction31("S: {properties: {a: {}}, additionalProperties: {}}")
+    assert(open.startsWith("Unsupported OpenAPI 3.1 schema keywords: prop"))
+    val pattern = restriction31("P: {type: object, patternProperties: {a: {}}}")
+    assert(pattern.startsWith("Schema not supported"))
+    val patternMap = restriction31(
+      "M: {type: object, patternProperties: {a: {}}, additionalProperties: {}}"
+    )
+    assert(patternMap.startsWith("Schema not supported"))
+  }
 
   TestUtils.allVersions.foreach { version =>
     test(s"$version keeps closed objects and referenced empty structures") {

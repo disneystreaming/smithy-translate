@@ -18,8 +18,6 @@ package smithytranslate.compiler.openapi
 import TestUtils.OpenApiVersion.V3_0
 final class MapSpec extends munit.FunSuite {
 
-  // The converter does not yet support OpenAPI 3.1 maps.
-
   test("maps") {
     val openapiString = """|openapi: '3.0.'
                            |info:
@@ -42,7 +40,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - external docs") {
@@ -73,7 +71,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - description") {
@@ -100,7 +98,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - nested") {
@@ -132,7 +130,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - double nested") {
@@ -171,7 +169,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - structure member") {
@@ -203,7 +201,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - structure member reference") {
@@ -237,7 +235,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("maps - list member") {
@@ -268,6 +266,7 @@ final class MapSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
+    // The converter does not yet support OpenAPI 3.1 arrays.
     TestUtils.runConversionTest(openapiString, expectedString, V3_0)
   }
 
