@@ -20,7 +20,6 @@ import scala.jdk.CollectionConverters._
 import software.amazon.smithy.model.shapes.EnumShape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.traits.EnumTrait
-import software.amazon.smithy.model.traits.LengthTrait
 import org.typelevel.ci.CIString
 import TestUtils.OpenApiVersion.V3_1
 import smithytranslate.compiler.ToSmithyResult.Failure
@@ -235,17 +234,6 @@ final class OutputValidationSpec extends munit.FunSuite {
     }
   private def shape(name: String) = ShapeId.from(s"input#$name")
 
-  test("OpenAPI 3.1 converts map bounds and open objects") {
-    val model = validModel(
-      V3_1,
-      "M: {type: object, additionalProperties: {type: string}, minProperties: 1}",
-      "O: {properties: {a: {type: string}}, additionalProperties: true}"
-    )
-    assert(model.expectShape(shape("O")).isStructureShape)
-    val length = model.expectShape(shape("M")).expectTrait(classOf[LengthTrait])
-    assertEquals(length.getMin.get.longValue, 1L)
-  }
-
   test("OpenAPI 3.1 reports objects it can't represent") {
     val open =
       restriction31("S: {properties: {a: {}}, additionalProperties: {}}")
@@ -259,15 +247,18 @@ final class OutputValidationSpec extends munit.FunSuite {
   }
 
   TestUtils.allVersions.foreach { version =>
-    test(s"$version keeps closed objects and referenced empty structures") {
+    test(
+      s"$version keeps open and closed objects and referenced empty structures"
+    ) {
       val closed = "{type: object, additionalProperties: false}"
       val model = validModel(
         version,
         s"M: {type: object, additionalProperties: $closed}",
         s"S: {type: object, properties: {value: $closed}}",
-        "P: {properties: {a: {type: string}}, additionalProperties: false}"
+        "P: {properties: {a: {type: string}}, additionalProperties: false}",
+        "O: {properties: {a: {type: string}}, additionalProperties: true}"
       )
-      List("MItem", "Value", "P").foreach(name =>
+      List("MItem", "Value", "P", "O").foreach(name =>
         assert(model.expectShape(shape(name)).isStructureShape)
       )
     }

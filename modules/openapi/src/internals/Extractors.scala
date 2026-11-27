@@ -31,6 +31,9 @@ private[openapi] object CaseEnum {
   }
 }
 
+// CaseMap, IsFreeForm and CaseObject are retained for binary compatibility.
+// Object conversion uses SchemaReader.
+@deprecated("Use SchemaReader instead.", since = "0.7.9")
 private[openapi] object CaseMap {
   def unapply(sch: Schema[_]): Option[Schema[_]] = {
     sch match {
@@ -43,6 +46,7 @@ private[openapi] object CaseMap {
   }
 }
 
+@deprecated("Use SchemaReader instead.", since = "0.7.9")
 private[openapi] object IsFreeForm {
   def unapply(sch: Schema[_]): Boolean = {
     val isObjectSchema = sch.isInstanceOf[ObjectSchema]
@@ -97,6 +101,7 @@ private[openapi] object CaseOneOf {
   }
 }
 
+@deprecated("Use SchemaReader instead.", since = "0.7.9")
 private[openapi] object CaseObject {
   def unapply(sch: Schema[_]): Option[Schema[_]] = sch match {
     case o: ObjectSchema => Some(o)

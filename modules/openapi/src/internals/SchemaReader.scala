@@ -23,7 +23,7 @@ import scala.jdk.CollectionConverters._
 import Primitive._
 
 private[openapi] final class SchemaReader(openApi: OpenAPI) {
-  val is31 = Option(openApi.getOpenapi).exists(_.startsWith("3.1."))
+  private val is31 = Option(openApi.getOpenapi).exists(_.startsWith("3.1."))
   private val scalarTypes = Set("string", "integer", "number", "boolean")
   private val supportedDialects = Set(
     "https://spec.openapis.org/oas/3.1/dialect/base",
@@ -56,34 +56,26 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
       } else None
   }
 
-  // Swagger parses 3.1 objects as JsonSchema instead of MapSchema or ObjectSchema,
-  // and wraps boolean additionalProperties in a JsonSchema. 3.0 keeps the
-  // class-based extractors, eventually it should be migrated to SchemaReader.
+  // These read schema fields instead of matching Swagger's schema classes:
+  // in 3.1 every schema is a JsonSchema, and boolean additionalProperties are
+  // wrapped in a JsonSchema.
   object MapOf {
-    // TODO: 3.0 makes a document when allOf, oneOf or anyOf are also present,
-    // and ignores patternProperties.
     def unapply(schema: Schema[_]): Option[Schema[_]] =
-      if (!is31) CaseMap.unapply(schema)
       // Values matching patternProperties don't have to match the map value.
-      else if (schema.getPatternProperties != null) None
+      if (schema.getPatternProperties != null) None
       else additionalSchema(schema).filter(_ => isObjectType(schema))
   }
 
   object FreeForm {
     def unapply(schema: Schema[_]): Boolean =
-      if (!is31) IsFreeForm.unapply(schema)
-      else
-        isPlainObject(schema) && additionalBoolean(schema).getOrElse(
-          additionalSchema(schema).isEmpty && types(schema) == Set("object")
-        )
+      isPlainObject(schema) && additionalBoolean(schema).getOrElse(
+        additionalSchema(schema).isEmpty && types(schema) == Set("object")
+      )
   }
 
   object ObjectStructure {
     def unapply(schema: Schema[_]): Option[Schema[_]] =
-      if (!is31) CaseObject.unapply(schema)
-      // TODO: 3.0 turns properties with additionalProperties: true into a
-      // document and loses the members.
-      else if (hasProperties(schema)) Some(schema)
+      if (hasProperties(schema)) Some(schema)
       else if (
         isPlainObject(schema) && additionalBoolean(schema).contains(false)
       )
@@ -91,7 +83,6 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
       else None
   }
 
-  // TODO: 3.0 maps drop these keywords and read minItems and maxItems instead.
   def mapLength(schema: Schema[_]): Option[Hint.Length] = {
     val min = Option(schema.getMinProperties).map(_.toLong)
     val max = Option(schema.getMaxProperties).map(_.toLong)
@@ -120,8 +111,7 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
     types(schema).subsetOf(Set("object"))
 
   // A document or empty structure can't represent these keywords. Without this
-  // check they would be silently dropped.
-  // TODO: 3.0 ignores most of them, or parses them into another schema class.
+  // check they would be silently dropped. Compositions go to their own cases.
   private def isPlainObject(schema: Schema[_]): Boolean =
     !hasProperties(schema) &&
       isObjectType(schema) &&
@@ -129,7 +119,11 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
         schema.get$ref,
         schema.getAllOf,
         schema.getOneOf,
-        schema.getAnyOf,
+        schema.getAnyOf
+      ).forall(_ == null) &&
+      // TODO: 3.0 ignores these keywords, checking them would reject schemas
+      // that convert today.
+      (!is31 || List[Any](
         schema.getNot,
         schema.getEnum,
         schema.getConst,
@@ -139,7 +133,7 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
         schema.getIf,
         schema.getDependentSchemas,
         schema.getDependentRequired
-      ).forall(_ == null)
+      ).forall(_ == null))
 
   // TODO: Support integer enums in both versions.
   // Their enum constraints are currently ignored.

@@ -118,8 +118,8 @@ final class ConstraintSpec extends munit.FunSuite {
                            |  schemas:
                            |    MyMap:
                            |      type: object
-                           |      minItems: 1
-                           |      maxItems: 10
+                           |      minProperties: 1
+                           |      maxProperties: 10
                            |      additionalProperties:
                            |        type: string
                            |""".stripMargin
@@ -133,8 +133,7 @@ final class ConstraintSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    // The converter does not yet support OpenAPI 3.1 collections.
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("range - long") {

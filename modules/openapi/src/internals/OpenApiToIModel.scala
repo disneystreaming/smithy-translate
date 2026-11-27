@@ -552,9 +552,7 @@ private[openapi] class OpenApiToIModel[F[_]: Parallel: TellShape: TellError](
       //   type: object
       //   additionalProperties: schema
       case ReadSchema.MapOf(items) =>
-        val lengthConstraint =
-          if (ReadSchema.is31) ReadSchema.mapLength(local.schema)
-          else getCollectionLengthConstraint(local.schema)
+        val lengthConstraint = ReadSchema.mapLength(local.schema)
         val hints = getExternalDocsHint(local.schema).toList ++
           getExamplesHint(local.schema).toList ++ lengthConstraint
         F.pure(
