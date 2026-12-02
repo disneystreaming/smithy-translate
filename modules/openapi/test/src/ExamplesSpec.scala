@@ -246,8 +246,7 @@ final class ExamplesSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    // The converter does not yet support OpenAPI 3.1 maps.
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("example - map with structure member") {
@@ -291,7 +290,6 @@ final class ExamplesSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    // The converter does not yet support OpenAPI 3.1 maps.
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 }

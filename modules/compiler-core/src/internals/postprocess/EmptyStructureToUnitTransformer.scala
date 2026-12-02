@@ -17,6 +17,7 @@ package smithytranslate.compiler.internals
 package postprocess
 
 import org.typelevel.ci._
+import scala.annotation.tailrec
 
 // Removes empty structures and changes shapes which target
 // them to instead target Unit
@@ -27,24 +28,36 @@ private[compiler] object EmptyStructureToUnitTransformer
     val defs = model.definitions.map(d => d.id -> d).toMap
     // for the purposes of this transformer, we don't care about references from operation shapes
     // we are just using these to see when we should convert operation input to Unit
-    val allTargets = util.getAllTargets(model.definitions.filter {
+    val nonOperationDefs = model.definitions.filter {
       case _: OperationDef => false
       case _               => true
-    })
+    }
+    val allTargets = util.getAllTargets(nonOperationDefs)
 
-    val structuresToRemove = model.definitions.flatMap {
+    val emptyStructures = model.definitions.flatMap {
       case s: Structure if isEmptyStructure(defs, s, allTargets) =>
         Some(s.id)
       case _ => None
     }.toSet
+
+    // Candidates can target each other through httpPayload wrappers, so keeping
+    // one can force keeping another.
+    @tailrec
+    def removable(candidates: Set[DefId]): Set[DefId] = {
+      val retained = nonOperationDefs.filterNot(d => candidates(d.id))
+      val remaining = candidates -- util.getAllTargets(retained)
+      if (remaining == candidates) candidates else removable(remaining)
+    }
+    val structuresToRemove = removable(emptyStructures)
+
     val amendedDefs = model.definitions.flatMap {
       case s: Structure if structuresToRemove(s.id) => None
       case op: OperationDef                         =>
         val changeInput: OperationDef => OperationDef = o =>
-          if (o.input.exists(structuresToRemove)) o.copy(input = Some(unit))
+          if (o.input.exists(emptyStructures)) o.copy(input = Some(unit))
           else o
         val changeOutput: OperationDef => OperationDef = o =>
-          if (o.output.exists(structuresToRemove)) o.copy(output = Some(unit))
+          if (o.output.exists(emptyStructures)) o.copy(output = Some(unit))
           else o
         Some(changeInput.andThen(changeOutput)(op))
       case other => Some(other)

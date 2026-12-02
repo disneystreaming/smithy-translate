@@ -551,8 +551,8 @@ private[openapi] class OpenApiToIModel[F[_]: Parallel: TellShape: TellError](
       // O:
       //   type: object
       //   additionalProperties: schema
-      case CaseMap(items) =>
-        val lengthConstraint = getCollectionLengthConstraint(local.schema)
+      case ReadSchema.MapOf(items) =>
+        val lengthConstraint = ReadSchema.mapLength(local.schema)
         val hints = getExternalDocsHint(local.schema).toList ++
           getExamplesHint(local.schema).toList ++ lengthConstraint
         F.pure(
@@ -571,7 +571,7 @@ private[openapi] class OpenApiToIModel[F[_]: Parallel: TellShape: TellError](
       //
       // O:
       //   type: object
-      case IsFreeForm() =>
+      case ReadSchema.FreeForm() =>
         F.pure(
           OpenApiPrimitive(local.context, Primitive.PFreeForm).withDescription(
             local
@@ -582,7 +582,7 @@ private[openapi] class OpenApiToIModel[F[_]: Parallel: TellShape: TellError](
       //   type: object
       //   properties:
       //     <at least one property>
-      case CaseObject(s) =>
+      case ReadSchema.ObjectStructure(s) =>
         val properties =
           Option(s.getProperties()).map(_.asScala.toVector).toVector.flatten
         val required =

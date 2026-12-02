@@ -20,6 +20,8 @@ import scala.jdk.CollectionConverters._
 import software.amazon.smithy.model.shapes.EnumShape
 import software.amazon.smithy.model.shapes.ShapeId
 import software.amazon.smithy.model.traits.EnumTrait
+import org.typelevel.ci.CIString
+import TestUtils.OpenApiVersion.V3_1
 import smithytranslate.compiler.ToSmithyResult.Failure
 import smithytranslate.compiler.ToSmithyResult.Success
 import smithytranslate.compiler.ToSmithyCompilerOptions
@@ -216,6 +218,79 @@ final class OutputValidationSpec extends munit.FunSuite {
         case Success(_, _)     => fail("Expected a restriction failure")
       }
     }
+  }
+
+  private def spec(version: TestUtils.OpenApiVersion, schemas: String*) =
+    s"openapi: '$version'\ninfo: {title: t, version: '1'}\npaths: {}\ncomponents: {schemas: {${schemas.mkString(", ")}}}"
+  private def validModel(version: TestUtils.OpenApiVersion, schemas: String*) =
+    convert(spec(version, schemas: _*), validateOutput = true) match {
+      case Success(errors, model) => assertEquals(errors, Nil); model
+      case Failure(cause, _)      => fail("Expected valid output", cause)
+    }
+  private def restriction31(schema: String) =
+    convert(spec(V3_1, schema), validateOutput = false) match {
+      case Success(List(ToSmithyError.Restriction(message)), _) => message
+      case other => fail(s"Expected one restriction, got $other")
+    }
+  private def shape(name: String) = ShapeId.from(s"input#$name")
+
+  test("OpenAPI 3.1 reports objects it can't represent") {
+    val open =
+      restriction31("S: {properties: {a: {}}, additionalProperties: {}}")
+    assert(open.startsWith("Unsupported OpenAPI 3.1 schema keywords: prop"))
+    val pattern = restriction31("P: {type: object, patternProperties: {a: {}}}")
+    assert(pattern.startsWith("Schema not supported"))
+    val patternMap = restriction31(
+      "M: {type: object, patternProperties: {a: {}}, additionalProperties: {}}"
+    )
+    assert(patternMap.startsWith("Schema not supported"))
+  }
+
+  TestUtils.allVersions.foreach { version =>
+    test(
+      s"$version keeps open and closed objects and referenced empty structures"
+    ) {
+      val closed = "{type: object, additionalProperties: false}"
+      val model = validModel(
+        version,
+        s"M: {type: object, additionalProperties: $closed}",
+        s"S: {type: object, properties: {value: $closed}}",
+        "P: {properties: {a: {type: string}}, additionalProperties: false}",
+        "O: {properties: {a: {type: string}}, additionalProperties: true}"
+      )
+      List("MItem", "Value", "P", "O").foreach(name =>
+        assert(model.expectShape(shape(name)).isStructureShape)
+      )
+    }
+  }
+
+  test("empty structure removal keeps targets of retained payload wrappers") {
+    import smithytranslate.compiler.internals._
+    import smithytranslate.compiler.internals.postprocess.EmptyStructureToUnitTransformer
+    def id(name: String) = DefId(Namespace(List("t")), Name.derived(name))
+    def struct(name: String, targets: String*)(hints: Hint*) = {
+      val member = MemberId(id(name), Segment.Derived(CIString("f")))
+      val fields = targets.map(t => Field(member, id(t), hints.toList))
+      Structure(id(name), fields.toVector, Vector.empty, Nil)
+    }
+    val definitions = EmptyStructureToUnitTransformer(
+      IModel(
+        Vector(
+          struct("Holder", "Kept")(),
+          struct("Kept", "Body")(Hint.Body),
+          struct("Body")(),
+          OperationDef(id("Op"), Some(id("Kept")), None, Vector())
+        ),
+        Vector.empty
+      )
+    ).definitions
+    val kept = Vector("Holder", "Kept", "Body").map(id)
+    assertEquals(definitions.collect { case s: Structure => s.id }, kept)
+    val unit = DefId(Namespace(List("smithy", "api")), Name.stdLib("Unit"))
+    assertEquals(
+      definitions.collect { case o: OperationDef => o.input },
+      Vector(Some(unit))
+    )
   }
 
 }

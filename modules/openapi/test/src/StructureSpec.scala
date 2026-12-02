@@ -69,8 +69,7 @@ final class StructureSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    // The converter cannot yet convert this freeform member in OpenAPI 3.1.
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("structures - inline uuid example") {
@@ -332,8 +331,7 @@ final class StructureSpec extends munit.FunSuite {
                             |}
                             |""".stripMargin
 
-    // The converter does not yet support OpenAPI 3.1 maps.
-    TestUtils.runConversionTest(openapiString, expectedString, V3_0)
+    TestUtils.runConversionTest(openapiString, expectedString)
   }
 
   test("reference hinted newtype from struct") {

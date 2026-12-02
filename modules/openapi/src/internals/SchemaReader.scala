@@ -56,6 +56,85 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
       } else None
   }
 
+  // These read schema fields instead of matching Swagger's schema classes:
+  // in 3.1 every schema is a JsonSchema, and boolean additionalProperties are
+  // wrapped in a JsonSchema.
+  object MapOf {
+    def unapply(schema: Schema[_]): Option[Schema[_]] =
+      // Values matching patternProperties don't have to match the map value.
+      if (schema.getPatternProperties != null) None
+      else additionalSchema(schema).filter(_ => isObjectType(schema))
+  }
+
+  object FreeForm {
+    def unapply(schema: Schema[_]): Boolean =
+      isPlainObject(schema) && additionalBoolean(schema).getOrElse(
+        additionalSchema(schema).isEmpty && types(schema) == Set("object")
+      )
+  }
+
+  object ObjectStructure {
+    def unapply(schema: Schema[_]): Option[Schema[_]] =
+      if (hasProperties(schema)) Some(schema)
+      else if (
+        isPlainObject(schema) && additionalBoolean(schema).contains(false)
+      )
+        Some(schema)
+      else None
+  }
+
+  def mapLength(schema: Schema[_]): Option[Hint.Length] = {
+    val min = Option(schema.getMinProperties).map(_.toLong)
+    val max = Option(schema.getMaxProperties).map(_.toLong)
+    if (min.isDefined || max.isDefined) Some(Hint.Length(min, max)) else None
+  }
+
+  private def additionalBoolean(schema: Schema[_]): Option[Boolean] =
+    schema.getAdditionalProperties match {
+      case value: java.lang.Boolean => Some(value.booleanValue)
+      case value: Schema[_]         =>
+        Option(value.getBooleanSchemaValue).map(_.booleanValue)
+      case _ => None
+    }
+
+  private def additionalSchema(schema: Schema[_]): Option[Schema[_]] =
+    schema.getAdditionalProperties match {
+      case value: Schema[_] if value.getBooleanSchemaValue == null =>
+        Some(value)
+      case _ => None
+    }
+
+  private def hasProperties(schema: Schema[_]): Boolean =
+    Option(schema.getProperties).exists(!_.isEmpty)
+
+  private def isObjectType(schema: Schema[_]): Boolean =
+    types(schema).subsetOf(Set("object"))
+
+  // A document or empty structure can't represent these keywords. Without this
+  // check they would be silently dropped. Compositions go to their own cases.
+  private def isPlainObject(schema: Schema[_]): Boolean =
+    !hasProperties(schema) &&
+      isObjectType(schema) &&
+      List[Any](
+        schema.get$ref,
+        schema.getAllOf,
+        schema.getOneOf,
+        schema.getAnyOf
+      ).forall(_ == null) &&
+      // TODO: 3.0 ignores these keywords, checking them would reject schemas
+      // that convert today.
+      (!is31 || List[Any](
+        schema.getNot,
+        schema.getEnum,
+        schema.getConst,
+        schema.getPatternProperties,
+        schema.getPropertyNames,
+        schema.getUnevaluatedProperties,
+        schema.getIf,
+        schema.getDependentSchemas,
+        schema.getDependentRequired
+      ).forall(_ == null))
+
   // TODO: Support integer enums in both versions.
   // Their enum constraints are currently ignored.
   def unapply(schema: Schema[_]): Option[Primitive] =
@@ -193,7 +272,11 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
             ) List("enum with format or x-format")
             else Nil
           unsupported ++ diagnosticFormat ++ enumRestrictions
-        } else Nil
+        }
+        // TODO: 3.0 turns this into a map and loses the members.
+        else if (hasProperties(schema) && additionalSchema(schema).isDefined)
+          List("properties with schema-valued additionalProperties")
+        else Nil
 
       if (keywords.isEmpty) None
       else
@@ -252,7 +335,6 @@ private[openapi] final class SchemaReader(openApi: OpenAPI) {
       "readOnly" -> schema.getReadOnly,
       "writeOnly" -> schema.getWriteOnly,
       "deprecated" -> schema.getDeprecated,
-      "title" -> schema.getTitle,
       "xml" -> schema.getXml,
       "discriminator" -> schema.getDiscriminator,
       "$id" -> schema.get$id,
